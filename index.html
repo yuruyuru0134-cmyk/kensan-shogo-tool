@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Excel・CSV 検算・照合ツール</title>
+<style>
+  body {
+    font-family: "Hiragino Kaku Gothic ProN", "Yu Gothic", Meiryo, sans-serif;
+    color: #222;
+    line-height: 1.7;
+    margin: 0;
+    padding: 40px 20px 64px;
+  }
+  main { max-width: 760px; margin: 0 auto; }
+  h1 { font-size: 22px; font-weight: 600; margin: 0 0 8px; }
+  .lead { color: #555; font-size: 14px; margin: 0 0 32px; }
+  .field { margin-bottom: 20px; }
+  label { display: block; font-size: 14px; font-weight: 600; margin-bottom: 6px; }
+  .hint { font-weight: 400; color: #777; font-size: 12px; }
+  input[type="text"], input[type="number"] {
+    width: 100%; box-sizing: border-box;
+    padding: 8px 10px; font-size: 15px;
+    border: 1px solid #bbb; border-radius: 4px;
+  }
+  input[type="file"] { font-size: 14px; }
+  .row { display: flex; gap: 16px; flex-wrap: wrap; }
+  .row .field { flex: 1; min-width: 200px; }
+  button {
+    font-size: 15px; padding: 10px 28px;
+    background: #222; color: #fff;
+    border: none; border-radius: 4px; cursor: pointer;
+  }
+  button:disabled { background: #999; cursor: default; }
+  #result { margin-top: 40px; }
+  #verdict { font-size: 18px; font-weight: 600; margin: 0 0 16px; }
+  #verdict.ng { color: #b3261e; }
+  #verdict.ok { color: #1e7d32; }
+  h2 { font-size: 15px; margin: 28px 0 8px; }
+  table { border-collapse: collapse; width: 100%; font-size: 14px; }
+  th, td { border-bottom: 1px solid #ddd; padding: 6px 8px; text-align: left; }
+  th { font-weight: 600; }
+  td.num, th.num { text-align: right; }
+  .mark-ng { color: #b3261e; font-weight: 600; }
+  .error { color: #b3261e; font-size: 14px; white-space: pre-wrap; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Excel・CSV 検算・照合ツール</h1>
+  <p class="lead">2つのファイル（CSV または Excel .xlsx）を、指定したキー列で突き合わせ、金額や数量のずれ、片方にしか無い行、全体の合計を一覧にします。</p>
+
+  <div class="field">
+    <label for="fileA">ファイルA <span class="hint">.csv / .xlsx</span></label>
+    <input type="file" id="fileA" accept=".csv,.xlsx,.xlsm">
+  </div>
+  <div class="field">
+    <label for="fileB">ファイルB <span class="hint">.csv / .xlsx</span></label>
+    <input type="file" id="fileB" accept=".csv,.xlsx,.xlsm">
+  </div>
+  <div class="row">
+    <div class="field">
+      <label for="key">キー列名 <span class="hint">同じ行かどうかを判断する列</span></label>
+      <input type="text" id="key" value="コード">
+    </div>
+    <div class="field">
+      <label for="check">検算列名 <span class="hint">複数はカンマ区切り</span></label>
+      <input type="text" id="check" value="数量,金額">
+    </div>
+    <div class="field">
+      <label for="tol">許容誤差 <span class="hint">この範囲内の差はずれとしません</span></label>
+      <input type="number" id="tol" value="0" step="any">
+    </div>
+  </div>
+
+  <button id="run" type="button">照合する</button>
+
+  <div id="result"></div>
+</main>
+
+<script>
+function readAsBase64(file) {
+  return new Promise(function (resolve, reject) {
+    var reader = new FileReader();
+    reader.onload = function () {
+      var s = String(reader.result);
+      resolve(s.slice(s.indexOf(",") + 1));
+    };
+    reader.onerror = reject;
+    reader.readAsDataURL(file);
+  });
+}
+
+function esc(s) {
+  return String(s == null ? "" : s)
+    .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+}
+
+document.getElementById("run").addEventListener("click", async function () {
+  var btn = this;
+  var box = document.getElementById("result");
+  var fa = document.getElementById("fileA").files[0];
+  var fb = document.getElementById("fileB").files[0];
+  if (!fa || !fb) {
+    box.innerHTML = '<p class="error">ファイルAとファイルBの両方を選んでください。</p>';
+    return;
+  }
+  btn.disabled = true;
+  box.innerHTML = "<p>照合しています…</p>";
+  try {
+    var payload = {
+      file_a_name: fa.name,
+      file_a_b64: await readAsBase64(fa),
+      file_b_name: fb.name,
+      file_b_b64: await readAsBase64(fb),
+      key: document.getElementById("key").value,
+      check: document.getElementById("check").value,
+      tol: parseFloat(document.getElementById("tol").value) || 0
+    };
+    var res = await fetch("/api/check", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload)
+    });
+    var data = await res.json();
+    if (!res.ok || data.error) {
+      box.innerHTML = '<p class="error">エラー: ' + esc(data.error || ("HTTP " + res.status)) + "</p>";
+      return;
+    }
+    var html = "";
+    html += '<p id="verdict" class="' + (data.has_diff ? "ng" : "ok") + '">判定: '
+      + (data.has_diff ? "★ " : "○ ") + esc(data.verdict) + "</p>";
+    html += "<h2>合計の検算（ファイル全体）</h2>";
+    html += "<table><tr><th>列</th><th class=\"num\">A合計</th><th class=\"num\">B合計</th><th class=\"num\">差（B-A）</th><th>判定</th></tr>";
+    data.totals.forEach(function (t) {
+      html += "<tr><td>" + esc(t.column) + "</td><td class=\"num\">" + esc(t.a)
+        + "</td><td class=\"num\">" + esc(t.b) + "</td><td class=\"num\">" + esc(t.diff)
+        + "</td><td" + (t.match ? "" : ' class="mark-ng"') + ">" + (t.match ? "一致" : "★ずれ") + "</td></tr>";
+    });
+    html += "<tr><td>行数</td><td class=\"num\">" + data.rows_a + "</td><td class=\"num\">" + data.rows_b
+      + "</td><td class=\"num\">" + (data.rows_b - data.rows_a) + "</td><td"
+      + (data.rows_match ? "" : ' class="mark-ng"') + ">" + (data.rows_match ? "一致" : "★ずれ") + "</td></tr>";
+    html += "</table>";
+    html += "<h2>ずれている箇所（" + data.diffs.length + " 件）</h2>";
+    if (data.diffs.length === 0) {
+      html += "<p>ずれている箇所はありませんでした。</p>";
+    } else {
+      html += "<table><tr><th>種別</th><th>キー</th><th>列</th><th class=\"num\">Aの値</th><th class=\"num\">Bの値</th><th class=\"num\">差（B-A）</th></tr>";
+      data.diffs.forEach(function (d) {
+        html += "<tr><td>" + esc(d.type) + "</td><td>" + esc(d.key) + "</td><td>" + esc(d.column)
+          + "</td><td class=\"num\">" + esc(d.a) + "</td><td class=\"num\">" + esc(d.b)
+          + "</td><td class=\"num\">" + esc(d.diff) + "</td></tr>";
+      });
+      html += "</table>";
+    }
+    box.innerHTML = html;
+  } catch (e) {
+    box.innerHTML = '<p class="error">通信に失敗しました: ' + esc(e.message) + "</p>";
+  } finally {
+    btn.disabled = false;
+  }
+});
+</script>
+</body>
+</html>

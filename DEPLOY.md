@@ -1,0 +1,35 @@
+# 検算・照合ツール 公開状況（2026-12-08 時点）
+
+## Vercel（完了）
+
+- 本番URL: https://kensan-shogo-tool.vercel.app/
+- プロジェクト: kensan-shogo-tool（ID: prj_pWpu7VrddboOfHSctEBDoKnQI7U2、チーム: yuruyuru0134-cmyks-projects）
+- デプロイID: dpl_GyjwHekNJ5BrEQ4V48dSZTTBKoZi（READY / production）
+
+### 検証結果
+
+- 画面: 本番URLにアクセスし、入力フォーム（ファイルA/B、キー列、検算列、許容誤差）が表示されることを確認。
+- API（CSV）: samples/sample_a.csv と sample_b.csv（キー=コード、検算=数量,金額、許容誤差0）を POST し、CLI と完全一致する結果を確認。
+  - 合計: 数量 A28 / B30（ずれ）、金額 A27,700 / B28,600（ずれ）
+  - ずれ一覧 4件: A005=Aのみ、A006=Bのみ、A002 金額 3,000→3,200（差200）、A003 数量 3→6（差3）
+  - 判定: 「ずれがあります」
+- API（Excel）: sample_a.xlsx / sample_b.xlsx でも同じ結果（判定「ずれがあります」、ずれ4件）。openpyxl がサーバーレス環境で動作することも確認。
+- ローカル検証: CLI は従来どおり動作（終了コード2、ずれ4件）。API の処理関数 run_check の結果が CLI と一致すること、存在しない列名では理由付きエラーを返すことも確認。
+
+## GitHub（未完了 ― リポジトリ作成だけが残っています）
+
+- 予定URL: https://github.com/yuruyuru0134-cmyk/kensan-shogo-tool
+- 詰まった箇所: GitHubコネクタ（公式MCP）の create_repository が
+  `POST https://api.github.com/user/repos: 403 Resource not accessible by integration`
+  で失敗。引数を最小（name のみ）にしても同じ結果で、インテグレーション（GitHub App）トークンではユーザーアカウントへの新規リポジトリ作成が許可されていないことが原因です。認証アカウント自体は yuruyuru0134-cmyk で接続済み・読み取りや既存リポジトリの操作は可能な状態です。gh CLI はこのマシンでは未ログインです。
+- 済んでいる準備: ローカルで git init（main）＋初回コミット済み。含まれるファイルは kensan.py、README.md、samples/（csv・xlsx・レポート例）、thumb.png、index.html、api/check.py、requirements.txt、vercel.json、.gitignore、本ファイル。
+- 残り作業（リポジトリが用意でき次第すぐ実施可能）:
+  1. 空の公開リポジトリ `kensan-shogo-tool` を yuruyuru0134-cmyk アカウントで作成する（西田さんに https://github.com/new で作ってもらうのが最短。README等の初期ファイルは付けない）。
+  2. コネクタの push_files で main ブランチへ一括 push する（push_files は UTF-8 テキスト前提のため、thumb.png と samples/*.xlsx のバイナリ2種は push できない場合があります。その場合はテキストファイルのみ先に push し、バイナリは別途手段を検討します）。
+  3. ポートフォリオ work「kensan-shogo-tool」の links に GitHub 行を追加する。
+
+## ポートフォリオ（microCMS）
+
+- work「kensan-shogo-tool」の links に Vercel の行を設定済み（読み戻し確認済み）:
+  `Webアプリ（Vercel） | https://kensan-shogo-tool.vercel.app/`
+- GitHub の行はリポジトリ作成後に追加します。他のフィールドは変更していません。
