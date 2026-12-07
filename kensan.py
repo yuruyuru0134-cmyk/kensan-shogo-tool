@@ -9,6 +9,11 @@ Excel・CSV 検算・照合ツール
 使い方:
     python3 kensan.py ファイルA ファイルB --key 列名 --check 列名1,列名2
                       [--tol 0] [--out レポート.csv]
+                      [--transpose-a] [--transpose-b]
+
+    --transpose-a / --transpose-b は、片方のファイルが縦持ち（左の列に
+    項目名が縦に並び、右にレコードが並ぶ形）のときに指定します。
+    指定した側は、読み込んだ表を行列入れ替えしてから通常の表として扱います。
 
 終了コード:
     0 = ずれなし
@@ -24,8 +29,8 @@ from pathlib import Path
 
 # ---------------------------------------------------------------- 読み込み
 
-def read_csv_file(path):
-    """CSVを utf-8-sig → cp932 の順で読みを試す。"""
+def read_csv_rows(path):
+    """CSVを utf-8-sig → cp932 の順で読み、生の行リストを返す。"""
     raw = Path(path).read_bytes()
     text = None
     for enc in ("utf-8-sig", "cp932"):
@@ -36,12 +41,11 @@ def read_csv_file(path):
             continue
     if text is None:
         raise ValueError(f"{path}: 文字コードを判定できませんでした（utf-8 / cp932 のどちらでも読めません）")
-    rows = [r for r in csv.reader(text.splitlines()) if any(c.strip() for c in r)]
-    return rows_to_table(rows, path)
+    return [r for r in csv.reader(text.splitlines()) if any(c.strip() for c in r)]
 
 
-def read_excel_file(path):
-    """Excel (.xlsx) の先頭シートを読む。"""
+def read_excel_rows(path):
+    """Excel (.xlsx) の先頭シートを読み、生の行リストを返す。"""
     from openpyxl import load_workbook
 
     wb = load_workbook(path, data_only=True, read_only=True)
@@ -52,7 +56,22 @@ def read_excel_file(path):
         if any(str(c).strip() for c in cells):
             rows.append(cells)
     wb.close()
-    return rows_to_table(rows, path)
+    return rows
+
+
+def transpose_rows(rows):
+    """縦持ちの表を行列入れ替えする。
+
+    元の1列目（項目名の列）が見出し行になり、2列目以降の各列が
+    1レコードになる。入れ替え後に空白だけになった行（＝元の空列）は、
+    通常の読み込みで空白行を除くのと同じ扱いで取り除く。
+    """
+    if not rows:
+        return rows
+    width = max(len(r) for r in rows)
+    padded = [list(r) + [""] * (width - len(r)) for r in rows]
+    transposed = [list(col) for col in zip(*padded)]
+    return [r for r in transposed if any(str(c).strip() for c in r)]
 
 
 def rows_to_table(rows, path):
@@ -69,13 +88,22 @@ def rows_to_table(rows, path):
     return headers, table
 
 
-def read_table(path):
+def read_table(path, transpose=False):
+    """ファイルを読み、(見出しリスト, 行の辞書リスト) を返す。
+
+    transpose=True のときは縦持ち（左の列に項目名、右にレコード）と
+    みなして、行列を入れ替えてから通常の表として扱う。
+    """
     suffix = Path(path).suffix.lower()
     if suffix in (".xlsx", ".xlsm"):
-        return read_excel_file(path)
-    if suffix == ".csv":
-        return read_csv_file(path)
-    raise ValueError(f"{path}: 対応していないファイル形式です（.csv か .xlsx を指定してください）")
+        rows = read_excel_rows(path)
+    elif suffix == ".csv":
+        rows = read_csv_rows(path)
+    else:
+        raise ValueError(f"{path}: 対応していないファイル形式です（.csv か .xlsx を指定してください）")
+    if transpose:
+        rows = transpose_rows(rows)
+    return rows_to_table(rows, path)
 
 
 # ---------------------------------------------------------------- 値の扱い
@@ -170,6 +198,10 @@ def main(argv=None):
     parser.add_argument("--tol", type=float, default=0.0,
                         help="許容誤差。この範囲内の差は「ずれ」としません（初期値 0）")
     parser.add_argument("--out", default=None, help="結果レポートのCSV出力先（任意）")
+    parser.add_argument("--transpose-a", action="store_true",
+                        help="ファイルAが縦持ち（項目名が左の列に縦に並ぶ形）のときに指定")
+    parser.add_argument("--transpose-b", action="store_true",
+                        help="ファイルBが縦持ち（項目名が左の列に縦に並ぶ形）のときに指定")
     args = parser.parse_args(argv)
 
     check_cols = [c.strip() for c in args.check.split(",") if c.strip()]
@@ -178,8 +210,8 @@ def main(argv=None):
         return 1
 
     try:
-        headers_a, table_a = read_table(args.file_a)
-        headers_b, table_b = read_table(args.file_b)
+        headers_a, table_a = read_table(args.file_a, transpose=args.transpose_a)
+        headers_b, table_b = read_table(args.file_b, transpose=args.transpose_b)
     except (OSError, ValueError) as e:
         print(f"エラー: {e}", file=sys.stderr)
         return 1

@@ -24,6 +24,29 @@
     border: 1px solid #bbb; border-radius: 4px;
   }
   input[type="file"] { font-size: 14px; }
+  .bubble {
+    position: relative;
+    background: #f5f5f5;
+    border: 1px solid #ddd;
+    border-radius: 6px;
+    padding: 6px 10px;
+    font-size: 12px;
+    color: #555;
+    line-height: 1.6;
+    margin-top: 10px;
+  }
+  .bubble::before {
+    content: "";
+    position: absolute;
+    top: -5px; left: 20px;
+    width: 8px; height: 8px;
+    background: #f5f5f5;
+    border-left: 1px solid #ddd;
+    border-top: 1px solid #ddd;
+    transform: rotate(45deg);
+  }
+  .checkline { display: block; font-size: 13px; margin-top: 10px; cursor: pointer; }
+  .checkline input { margin-right: 6px; }
   .row { display: flex; gap: 16px; flex-wrap: wrap; }
   .row .field { flex: 1; min-width: 200px; }
   button {
@@ -53,23 +76,32 @@
   <div class="field">
     <label for="fileA">ファイルA <span class="hint">.csv / .xlsx</span></label>
     <input type="file" id="fileA" accept=".csv,.xlsx,.xlsm">
+    <div class="bubble">比べたい2つのファイル（CSVでもExcelでも可）</div>
+    <label class="checkline"><input type="checkbox" id="transposeA">縦持ち（行列が入れ替わった）ファイル</label>
+    <div class="bubble">項目名が左の列に縦に並んでいるファイルは、こちらにチェック</div>
   </div>
   <div class="field">
     <label for="fileB">ファイルB <span class="hint">.csv / .xlsx</span></label>
     <input type="file" id="fileB" accept=".csv,.xlsx,.xlsm">
+    <div class="bubble">比べたい2つのファイル（CSVでもExcelでも可）</div>
+    <label class="checkline"><input type="checkbox" id="transposeB">縦持ち（行列が入れ替わった）ファイル</label>
+    <div class="bubble">項目名が左の列に縦に並んでいるファイルは、こちらにチェック</div>
   </div>
   <div class="row">
     <div class="field">
       <label for="key">キー列名 <span class="hint">同じ行かどうかを判断する列</span></label>
       <input type="text" id="key" value="コード">
+      <div class="bubble">行同士を対応づける共通の目印の列。伝票番号や商品コードなど、重複しない番号の列を指定します</div>
     </div>
     <div class="field">
       <label for="check">検算列名 <span class="hint">複数はカンマ区切り</span></label>
       <input type="text" id="check" value="数量,金額">
+      <div class="bubble">ずれを調べたい数字の列。複数あるときはカンマでつなぎます（例: 数量,金額）</div>
     </div>
     <div class="field">
       <label for="tol">許容誤差 <span class="hint">この範囲内の差はずれとしません</span></label>
       <input type="number" id="tol" value="0" step="any">
+      <div class="bubble">この範囲内の差は、ずれとして数えません。端数の丸め差を無視したいときに</div>
     </div>
   </div>
 
@@ -115,7 +147,9 @@ document.getElementById("run").addEventListener("click", async function () {
       file_b_b64: await readAsBase64(fb),
       key: document.getElementById("key").value,
       check: document.getElementById("check").value,
-      tol: parseFloat(document.getElementById("tol").value) || 0
+      tol: parseFloat(document.getElementById("tol").value) || 0,
+      transpose_a: document.getElementById("transposeA").checked,
+      transpose_b: document.getElementById("transposeB").checked
     };
     var res = await fetch("/api/check", {
       method: "POST",

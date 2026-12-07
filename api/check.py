@@ -7,7 +7,8 @@ JSON を受け取り、リポジトリ直下の kensan.py の読み込み・集�
 
 受け取る JSON:
     file_a_name, file_a_b64, file_b_name, file_b_b64,
-    key（キー列名）, check（検算列名・カンマ区切り）, tol（許容誤差）
+    key（キー列名）, check（検算列名・カンマ区切り）, tol（許容誤差）,
+    transpose_a / transpose_b（真偽。縦持ちファイルのとき true）
 
 返す JSON:
     totals: [{column, a, b, diff, match}], rows_a, rows_b, rows_match,
@@ -60,8 +61,8 @@ def run_check(payload):
     try:
         path_a = _write_temp(payload.get("file_a_name"), payload.get("file_a_b64") or "")
         path_b = _write_temp(payload.get("file_b_name"), payload.get("file_b_b64") or "")
-        headers_a, table_a = kensan.read_table(path_a)
-        headers_b, table_b = kensan.read_table(path_b)
+        headers_a, table_a = kensan.read_table(path_a, transpose=bool(payload.get("transpose_a")))
+        headers_b, table_b = kensan.read_table(path_b, transpose=bool(payload.get("transpose_b")))
     finally:
         for p in (path_a, path_b):
             if p and os.path.exists(p):
